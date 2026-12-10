@@ -1,5 +1,7 @@
 // Built-in USB serial terminal at 9600 baud. Keep D0/RX and D1/TX free.
 
+#include <Wire.h>
+
 // Two SPDT relays per motor. Motor leads go to the two COM terminals.
 // For each relay, NC goes to motor supply negative and NO to fused motor positive.
 // Use COM and NC on each limit switch, between the Arduino input and GND.
@@ -190,10 +192,109 @@ const char *motionStatus(const Axis &axis, const char *positive, const char *neg
 char report[320];
 const char *reportByte = report;
 
+// Common 1602 backpack wiring: P0=RS, P1=RW, P2=E, P3=backlight, P4-P7=D4-D7.
+// On an Uno, connect SDA to A4 and SCL to A5, leaving A0-A3 for the LDRs.
+constexpr uint8_t lcdAddresses[] = {0x27, 0x3F};
+constexpr uint8_t lcdColumns = 16;
+constexpr uint8_t lcdEnable = 0x04;
+constexpr uint8_t lcdBacklight = 0x08;
+constexpr uint8_t lcdData = 0x01;
+uint8_t lcdAddress = 0;
+char lcdRows[2][lcdColumns + 1];
+char lcdShown[2][lcdColumns];
+
+void queueLcdNibble(uint8_t pins)
+{
+  pins |= lcdBacklight;
+  Wire.write(pins);
+  Wire.write(pins | lcdEnable);
+  Wire.write(pins);
+}
+
+void queueLcdByte(uint8_t value, uint8_t mode)
+{
+  queueLcdNibble((value & 0xF0) | mode);
+  queueLcdNibble((value << 4) | mode);
+}
+
+bool finishLcdWrite()
+{
+  if (Wire.endTransmission() == 0) {
+    return true;
+  }
+  lcdAddress = 0;
+  return false;
+}
+
+void setupLcd()
+{
+  Wire.begin();
+#if defined(ARDUINO_ARCH_AVR) || defined(WIRE_HAS_TIMEOUT)
+  Wire.setWireTimeout(2000, true);
+#endif
+  for (uint8_t address : lcdAddresses) {
+    Wire.beginTransmission(address);
+    if (Wire.endTransmission() == 0) {
+      lcdAddress = address;
+      break;
+    }
+  }
+  if (!lcdAddress) {
+    return;
+  }
+
+  // Reset the HD44780 interface before switching it to 4-bit mode.
+  delay(50);
+  const uint8_t resetNibbles[] = {0x30, 0x30, 0x30, 0x20};
+  for (uint8_t pins : resetNibbles) {
+    Wire.beginTransmission(lcdAddress);
+    queueLcdNibble(pins);
+    if (!finishLcdWrite()) {
+      return;
+    }
+    delay(5);
+  }
+  // Two lines, display off, clear, increment cursor, then display on.
+  const uint8_t commands[] = {0x28, 0x08, 0x01, 0x06, 0x0C};
+  for (uint8_t command : commands) {
+    Wire.beginTransmission(lcdAddress);
+    queueLcdByte(command, 0);
+    if (!finishLcdWrite()) {
+      return;
+    }
+    delay(2);
+  }
+  memset(lcdShown, ' ', sizeof(lcdShown));
+}
+
+void serviceLcd()
+{
+  if (!lcdAddress || !lcdRows[0][0]) {
+    return;
+  }
+  // Write at most one changed character before returning to motor service.
+  for (uint8_t row = 0; row < 2; ++row) {
+    for (uint8_t column = 0; column < lcdColumns; ++column) {
+      char character = lcdRows[row][column];
+      if (character == lcdShown[row][column]) {
+        continue;
+      }
+      Wire.beginTransmission(lcdAddress);
+      queueLcdByte(0x80 | (row << 6) | column, 0);
+      queueLcdByte(character, lcdData);
+      if (finishLcdWrite()) {
+        lcdShown[row][column] = character;
+      }
+      return;
+    }
+  }
+}
+
 void setup()
 {
   setupAxis(horizontal);
   setupAxis(vertical);
+  setupLcd();
   startupAt = millis();
   Serial.begin(9600);
   Serial.println(F("Tap arrows to jog, hold to aim | Space: stop both | h/v: resume tracking"));
@@ -214,6 +315,7 @@ void loop()
   if (*reportByte && Serial.availableForWrite() > 0) {
     Serial.write(*reportByte++);
   }
+  serviceLcd();
 
   static unsigned long lastSample = 0;
   static unsigned long sampleInterval = 50;
@@ -244,6 +346,16 @@ void loop()
 
   trackAxis(horizontal, left - right, tolerance);
   trackAxis(vertical, top - bottom, tolerance);
+
+  static unsigned long lastLcdUpdate = 0;
+  if (lcdAddress && (!lcdRows[0][0] || now - lastLcdUpdate >= 500)) {
+    lastLcdUpdate = now;
+    snprintf_P(lcdRows[0], sizeof(lcdRows[0]), PSTR("Avg%4d Tol%3d  "),
+               average, tolerance);
+    snprintf_P(lcdRows[1], sizeof(lcdRows[1]), PSTR("H%+5d V%+5d %c%c"),
+               left - right, top - bottom,
+               horizontal.automatic ? 'A' : 'M', vertical.automatic ? 'A' : 'M');
+  }
 
   static unsigned long lastReport = 0;
   if (!*reportByte && now - lastReport >= 500) {
