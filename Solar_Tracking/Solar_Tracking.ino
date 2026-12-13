@@ -1,6 +1,11 @@
 // Built-in USB serial terminal at 9600 baud. Keep D0/RX and D1/TX free.
 
 #include <Wire.h>
+#include <SoftwareSerial.h>
+
+SoftwareSerial bluetooth(6, 7);  // RX from HC-05 TX, TX through divider to HC-05 RX.
+bool statusRequested = false;
+const char *btByte = nullptr;
 
 // Two SPDT relays per motor. Motor leads go to the two COM terminals.
 // For each relay, NC goes to motor supply negative and NO to fused motor positive.
@@ -16,6 +21,12 @@ constexpr unsigned long startupDurationMs = 5000;
 constexpr unsigned long startupSettleMs = 650;
 unsigned long startupAt;
 bool starting = true;
+
+struct TerminalState {
+  uint8_t escapeState;
+  unsigned long lastByte;
+};
+TerminalState usbState = {}, bluetoothState = {};
 
 enum Direction { Stopped, Negative, Positive };
 
@@ -131,17 +142,17 @@ void jogAxis(Axis &axis, Direction direction)
   axis.jog = direction;
 }
 
-void readTerminal()
+void readTerminal(Stream &port, TerminalState &state)
 {
-  static uint8_t escapeState = 0;
-  static unsigned long lastByte = 0;
+  uint8_t &escapeState = state.escapeState;
+  unsigned long &lastByte = state.lastByte;
   if (millis() - lastByte > 100) {
     escapeState = 0;
   }
-  for (uint8_t count = 0; count < 8 && Serial.available(); ++count) {
-    int key = Serial.read();
+  for (uint8_t count = 0; count < 8 && port.available(); ++count) {
+    int key = port.read();
     lastByte = millis();
-    if (key == ' ') {
+    if (key == ' ' || key == 's') {
       escapeState = 0;
       stopAxis(horizontal);
       stopAxis(vertical);
@@ -160,6 +171,11 @@ void readTerminal()
     } else {
       escapeState = 0;
       switch (key) {
+        case 'l': jogAxis(horizontal, Positive); break;
+        case 'r': jogAxis(horizontal, Negative); break;
+        case 'u': jogAxis(vertical, Positive); break;
+        case 'd': jogAxis(vertical, Negative); break;
+        case '?': if (&port == &bluetooth) statusRequested = true; break;
         case 'h': stopAxis(horizontal); horizontal.automatic = true; break;
         case 'v': stopAxis(vertical); vertical.automatic = true; break;
       }
@@ -190,6 +206,7 @@ const char *motionStatus(const Axis &axis, const char *positive, const char *neg
 }
 
 char report[320];
+char btReport[sizeof(report)];
 const char *reportByte = report;
 
 // Common 1602 backpack wiring: P0=RS, P1=RW, P2=E, P3=backlight, P4-P7=D4-D7.
@@ -297,6 +314,7 @@ void setup()
   setupLcd();
   startupAt = millis();
   Serial.begin(9600);
+  bluetooth.begin(9600);
   Serial.println(F("Tap arrows to jog, hold to aim | Space: stop both | h/v: resume tracking"));
 }
 
@@ -307,7 +325,8 @@ void loop()
   }
   serviceAxis(horizontal);
   serviceAxis(vertical);
-  readTerminal();
+  readTerminal(Serial, usbState);
+  readTerminal(bluetooth, bluetoothState);
   startPulse(horizontal, horizontal.jog);
   startPulse(vertical, vertical.jog);
 
@@ -316,6 +335,13 @@ void loop()
     Serial.write(*reportByte++);
   }
   serviceLcd();
+
+  // Pause software TX during motion so the radio can receive stop commands.
+  if (btByte && horizontal.running == Stopped && vertical.running == Stopped &&
+      !bluetooth.available()) {
+    bluetooth.write(*btByte++);
+    if (!*btByte) btByte = nullptr;
+  }
 
   static unsigned long lastSample = 0;
   static unsigned long sampleInterval = 50;
@@ -373,5 +399,9 @@ void loop()
                motionStatus(vertical, "up", "down"),
                limitStatus(vertical, Positive), limitStatus(vertical, Negative));
     reportByte = report;
+    if (statusRequested && !btByte) {
+      btByte = strcpy(btReport, report);
+      statusRequested = false;
+    }
   }
 }
