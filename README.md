@@ -31,6 +31,28 @@ Each motor uses two SPDT relays. Connect one motor lead to each COM terminal, bo
 
 Wire each limit switch between its input and GND using COM and NC. The input uses an internal pull-up. Press each switch and confirm that only its direction changes from `closed` to `open/blocked` in the serial report. A disconnected switch wire also blocks that direction.
 
+## Joystick pushbutton and LCD menu
+
+The tracker uses the center click on the [pictured joystick](trackingandmenubutton.jpg). Press the stick straight down. Tilting it has no effect because A0–A3 read the light sensors and A4–A5 drive the LCD.
+
+| Module label | Wire in photo | Uno connection |
+| --- | --- | --- |
+| GND | Gray | GND |
+| +5V | Purple | 5V |
+| VRy | Blue | Leave disconnected |
+| VRx | Green | Leave disconnected |
+| SW | Yellow | D12 |
+
+Follow the printed labels if your wire colors differ. D12 uses the internal pull-up and expects SW to connect to GND when pressed. The sketch filters switch bounce for 30 ms. The button is optional.
+
+1. **Press once to stop both axes.** The LCD shows `Paused: tap menu`. Release the button. Holding this first press cannot restart the motors.
+2. **Tap to change pages.** Cycle through the four light readings, limit states and pause instructions. On the limits page, `X` means blocked and `-` means closed. L, R, U and D correspond to left, right, up and down.
+3. **Hold again for at least 1.5 seconds and release** on any menu page to resume automatic tracking on both axes.
+
+While paused, serial reports show `menu`. USB and Bluetooth jog and resume commands are ignored. Send `s` or Space to close the menu with both axes stopped in manual mode. Resetting the Uno restores automatic tracking.
+
+Test with motor power disconnected. Check that the first click changes both axes to manual, each limit switch changes its own indicator, and a separate long press restores both axes to automatic. The button also works without the LCD.
+
 ## Manual control
 
 Use a terminal that sends keystrokes immediately and supports ANSI arrow keys.

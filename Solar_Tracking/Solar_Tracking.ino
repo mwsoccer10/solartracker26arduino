@@ -142,6 +142,41 @@ void jogAxis(Axis &axis, Direction direction)
   axis.jog = direction;
 }
 
+constexpr uint8_t menuPin = 12;
+enum Page { Tracking, Paused, Sensors, Limits };
+Page page = Tracking;
+bool buttonDown = false;
+bool cancelRelease = false;
+
+void serviceButton()
+{
+  static bool raw = false;
+  static unsigned long changedAt = 0, pressedAt = 0;
+  unsigned long now = millis();
+  bool pressed = digitalRead(menuPin) == LOW;
+  if (pressed != raw) {
+    raw = pressed;
+    changedAt = now;
+  }
+  if (raw == buttonDown || now - changedAt < 30) return;
+  buttonDown = raw;
+  if (buttonDown) {
+    stopAxis(horizontal);
+    stopAxis(vertical);
+    pressedAt = now;
+    // The opening press can only stop, even if held through startup.
+    cancelRelease = page == Tracking;
+    if (cancelRelease) page = Paused;
+  } else if (!cancelRelease) {
+    if (now - pressedAt >= 1500) {
+      page = Tracking;
+      horizontal.automatic = vertical.automatic = true;
+    } else {
+      page = page == Paused ? Sensors : page == Sensors ? Limits : Paused;
+    }
+  }
+}
+
 void readTerminal(Stream &port, TerminalState &state)
 {
   uint8_t &escapeState = state.escapeState;
@@ -153,9 +188,14 @@ void readTerminal(Stream &port, TerminalState &state)
     int key = port.read();
     lastByte = millis();
     if (key == ' ' || key == 's') {
+      cancelRelease = true;
+      page = Tracking;
       escapeState = 0;
       stopAxis(horizontal);
       stopAxis(vertical);
+    } else if (buttonDown || page != Tracking) {
+      escapeState = 0;
+      if (key == '?' && &port == &bluetooth) statusRequested = true;
     } else if (key == 27) {
       escapeState = 1;
     } else if (escapeState == 1 && (key == '[' || key == 'O')) {
@@ -309,6 +349,7 @@ void serviceLcd()
 
 void setup()
 {
+  pinMode(menuPin, INPUT_PULLUP);
   setupAxis(horizontal);
   setupAxis(vertical);
   setupLcd();
@@ -325,6 +366,7 @@ void loop()
   }
   serviceAxis(horizontal);
   serviceAxis(vertical);
+  serviceButton();
   readTerminal(Serial, usbState);
   readTerminal(bluetooth, bluetoothState);
   startPulse(horizontal, horizontal.jog);
@@ -374,13 +416,30 @@ void loop()
   trackAxis(vertical, top - bottom, tolerance);
 
   static unsigned long lastLcdUpdate = 0;
-  if (lcdAddress && (!lcdRows[0][0] || now - lastLcdUpdate >= 500)) {
+  static Page shownPage = Tracking;
+  if (lcdAddress && (page != shownPage || !lcdRows[0][0] || now - lastLcdUpdate >= 500)) {
+    shownPage = page;
     lastLcdUpdate = now;
-    snprintf_P(lcdRows[0], sizeof(lcdRows[0]), PSTR("Avg%4d Tol%3d  "),
-               average, tolerance);
-    snprintf_P(lcdRows[1], sizeof(lcdRows[1]), PSTR("H%+5d V%+5d %c%c"),
-               left - right, top - bottom,
-               horizontal.automatic ? 'A' : 'M', vertical.automatic ? 'A' : 'M');
+    if (page == Paused) {
+      strcpy_P(lcdRows[0], PSTR("Paused: tap menu"));
+      strcpy_P(lcdRows[1], PSTR("Hold 1.5s: auto "));
+    } else if (page == Sensors) {
+      snprintf_P(lcdRows[0], sizeof(lcdRows[0]), PSTR("TL%4d  TR%4d  "), lt, rt);
+      snprintf_P(lcdRows[1], sizeof(lcdRows[1]), PSTR("BL%4d  BR%4d  "), ld, rd);
+    } else if (page == Limits) {
+      strcpy_P(lcdRows[0], PSTR("Limits X=blocked"));
+      snprintf_P(lcdRows[1], sizeof(lcdRows[1]), PSTR("L:%c R:%c U:%c D:%c "),
+                 canMove(horizontal, Positive) ? '-' : 'X',
+                 canMove(horizontal, Negative) ? '-' : 'X',
+                 canMove(vertical, Positive) ? '-' : 'X',
+                 canMove(vertical, Negative) ? '-' : 'X');
+    } else {
+      snprintf_P(lcdRows[0], sizeof(lcdRows[0]), PSTR("Avg%4d Tol%3d  "),
+                 average, tolerance);
+      snprintf_P(lcdRows[1], sizeof(lcdRows[1]), PSTR("H%+5d V%+5d %c%c"),
+                 left - right, top - bottom,
+                 horizontal.automatic ? 'A' : 'M', vertical.automatic ? 'A' : 'M');
+    }
   }
 
   static unsigned long lastReport = 0;
@@ -390,7 +449,7 @@ void loop()
                PSTR("%lus %s | Light TL=%d TR=%d BL=%d BR=%d avg=%d dH=%d dV=%d tol=%d\r\n"
                     "  Horizontal %s/%s | D8 left=%s | D9 right=%s\r\n"
                     "  Vertical   %s/%s | D10 up=%s | D11 down=%s\r\n\r\n\r\n"),
-               (now - startupAt) / 1000, starting ? "startup" : "normal",
+               (now - startupAt) / 1000, page != Tracking ? "menu" : starting ? "startup" : "normal",
                lt, rt, ld, rd, average, left - right, top - bottom, tolerance,
                horizontal.automatic ? "auto" : "manual",
                motionStatus(horizontal, "left", "right"),
