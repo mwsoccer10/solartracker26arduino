@@ -1,11 +1,11 @@
-// Built-in USB serial terminal at 9600 baud. Keep D0/RX and D1/TX free.
+// USB and the Sensor Shield Bluetooth header share D0/RX and D1/TX at 9600 baud.
 
 #include <Wire.h>
-#include <SoftwareSerial.h>
+#include <Servo.h>
 
-SoftwareSerial bluetooth(6, 7);  // RX from HC-05 TX, TX through divider to HC-05 RX.
+Servo sensorHorizontal;
+Servo sensorVertical;
 bool statusRequested = false;
-const char *btByte = nullptr;
 
 // Two SPDT relays per motor. Motor leads go to the two COM terminals.
 // For each relay, NC goes to motor supply negative and NO to fused motor positive.
@@ -26,7 +26,7 @@ struct TerminalState {
   uint8_t escapeState;
   unsigned long lastByte;
 };
-TerminalState usbState = {}, bluetoothState = {};
+TerminalState terminalState = {};
 
 enum Direction { Stopped, Negative, Positive };
 
@@ -47,8 +47,8 @@ struct Axis {
 // Negative means right/down. Positive means left/up.
 // Match each relay to the physical limit it moves toward before enabling motors.
 // These flags reverse the light-tracking response while keeping limit assignments.
-Axis horizontal = {5, 4, 9, 8, false, Stopped, 0, true, Stopped, 0, false};
-Axis vertical = {3, 2, 11, 10, false, Stopped, 0, true, Stopped, 0, false};
+Axis horizontal = {7, 4, 9, 8, false, Stopped, 0, true, Stopped, 0, false};
+Axis vertical = {3, 2, 10, 11, false, Stopped, 0, true, Stopped, 0, false};
 
 const uint8_t ldrlt = A0;
 const uint8_t ldrrt = A1;
@@ -193,9 +193,11 @@ void readTerminal(Stream &port, TerminalState &state)
       escapeState = 0;
       stopAxis(horizontal);
       stopAxis(vertical);
+    } else if (key == '?') {
+      statusRequested = true;
+      escapeState = 0;
     } else if (buttonDown || page != Tracking) {
       escapeState = 0;
-      if (key == '?' && &port == &bluetooth) statusRequested = true;
     } else if (key == 27) {
       escapeState = 1;
     } else if (escapeState == 1 && (key == '[' || key == 'O')) {
@@ -215,7 +217,6 @@ void readTerminal(Stream &port, TerminalState &state)
         case 'r': jogAxis(horizontal, Negative); break;
         case 'u': jogAxis(vertical, Positive); break;
         case 'd': jogAxis(vertical, Negative); break;
-        case '?': if (&port == &bluetooth) statusRequested = true; break;
         case 'h': stopAxis(horizontal); horizontal.automatic = true; break;
         case 'v': stopAxis(vertical); vertical.automatic = true; break;
       }
@@ -246,7 +247,6 @@ const char *motionStatus(const Axis &axis, const char *positive, const char *neg
 }
 
 char report[320];
-char btReport[sizeof(report)];
 const char *reportByte = report;
 
 // Common 1602 backpack wiring: P0=RS, P1=RW, P2=E, P3=backlight, P4-P7=D4-D7.
@@ -352,10 +352,14 @@ void setup()
   pinMode(menuPin, INPUT_PULLUP);
   setupAxis(horizontal);
   setupAxis(vertical);
+  // The sensor rides on the panel. Keep its optical axis normal to the panel.
+  sensorHorizontal.attach(5);
+  sensorVertical.attach(6);
+  sensorHorizontal.write(90);
+  sensorVertical.write(90);
   setupLcd();
   startupAt = millis();
   Serial.begin(9600);
-  bluetooth.begin(9600);
   Serial.println(F("Tap arrows to jog, hold to aim | Space: stop both | h/v: resume tracking"));
 }
 
@@ -367,8 +371,7 @@ void loop()
   serviceAxis(horizontal);
   serviceAxis(vertical);
   serviceButton();
-  readTerminal(Serial, usbState);
-  readTerminal(bluetooth, bluetoothState);
+  readTerminal(Serial, terminalState);
   startPulse(horizontal, horizontal.jog);
   startPulse(vertical, vertical.jog);
 
@@ -377,13 +380,6 @@ void loop()
     Serial.write(*reportByte++);
   }
   serviceLcd();
-
-  // Pause software TX during motion so the radio can receive stop commands.
-  if (btByte && horizontal.running == Stopped && vertical.running == Stopped &&
-      !bluetooth.available()) {
-    bluetooth.write(*btByte++);
-    if (!*btByte) btByte = nullptr;
-  }
 
   static unsigned long lastSample = 0;
   static unsigned long sampleInterval = 50;
@@ -443,12 +439,12 @@ void loop()
   }
 
   static unsigned long lastReport = 0;
-  if (!*reportByte && now - lastReport >= 500) {
+  if (!*reportByte && (statusRequested || now - lastReport >= 500)) {
     lastReport = now;
     snprintf_P(report, sizeof(report),
                PSTR("%lus %s | Light TL=%d TR=%d BL=%d BR=%d avg=%d dH=%d dV=%d tol=%d\r\n"
                     "  Horizontal %s/%s | D8 left=%s | D9 right=%s\r\n"
-                    "  Vertical   %s/%s | D10 up=%s | D11 down=%s\r\n\r\n\r\n"),
+                    "  Vertical   %s/%s | D11 up=%s | D10 down=%s\r\n\r\n\r\n"),
                (now - startupAt) / 1000, page != Tracking ? "menu" : starting ? "startup" : "normal",
                lt, rt, ld, rd, average, left - right, top - bottom, tolerance,
                horizontal.automatic ? "auto" : "manual",
@@ -458,9 +454,6 @@ void loop()
                motionStatus(vertical, "up", "down"),
                limitStatus(vertical, Positive), limitStatus(vertical, Negative));
     reportByte = report;
-    if (statusRequested && !btByte) {
-      btByte = strcpy(btReport, report);
-      statusRequested = false;
-    }
+    statusRequested = false;
   }
 }

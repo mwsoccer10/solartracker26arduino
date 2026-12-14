@@ -6,7 +6,7 @@ An Arduino Uno compares four light sensors and drives two motors through relay p
 
 1. Leave motor power disconnected while checking the wiring and relay directions. **Both axes start in automatic mode on every reset**, including after an upload.
 2. Open [Solar_Tracking.ino](Solar_Tracking/Solar_Tracking.ino) in the Arduino IDE. The separate servo calibration sketch is for centering hobby servos.
-3. Select **Arduino Uno** and the board's USB port. Close any serial terminal using that port and click **Upload**. The tracker uses the included `Wire` library.
+3. Disconnect the HC-05 from D0/D1 before uploading. Select **Arduino Uno** and the board's USB port. Close any serial terminal using that port and click **Upload**. Install the Arduino `Servo` library in Library Manager if needed. The AVR core supplies `Wire`.
 4. Open a serial terminal at **9600 baud**. Press **Space** to enter manual mode on both axes. Check the switch readings and relay assignments below before connecting motor power.
 
 ## Tracker wiring
@@ -21,15 +21,48 @@ An Arduino Uno compares four light sensors and drives two motors through relay p
 | Direction | Relay input | Limit switch input |
 | --- | --- | --- |
 | Left | D4 | D8 |
-| Right | D5 | D9 |
-| Up | D2 | D10 |
-| Down | D3 | D11 |
+| Right | D7 | D9 |
+| Up | D2 | D11 |
+| Down | D3 | D10 |
 
-Keep D0 and D1 free for USB serial. The sketch assumes active-low relay inputs. For an active-high module, change `relayOn` to `HIGH` before uploading.
-
-Each motor uses two SPDT relays. Connect one motor lead to each COM terminal, both NC terminals to motor supply negative and both NO terminals to fused motor supply positive.
+D5 and D6 drive the horizontal and vertical sensor servos respectively. Both hold 90° from startup, including during manual control and menu pauses. The sensor rides on the moving panel and faces straight out at these angles. The DC motors steer the panel using the light differences.
 
 Wire each limit switch between its input and GND using COM and NC. The input uses an internal pull-up. Press each switch and confirm that only its direction changes from `closed` to `open/blocked` in the serial report. A disconnected switch wire also blocks that direction.
+
+### DC motor relay board
+
+![Four-channel Songle relay board with trigger jumpers at upper right and motor contacts along the bottom](dcmotorrelay.jpg)
+
+The board carries four Songle `SRD-12VDC-SL-C` relays. The **12 V DC** marking describes the relay coils. Check the board's supply and trigger input specifications separately before connecting the Uno. Keep D0 and D1 free for serial communication.
+
+**Check the trigger jumpers before connecting motor power.** The jumpers appear to bridge `Com` and `High` in the photo. The sketch uses `relayOn = LOW`, so with power off, verify that all four jumpers bridge `Com` and `Low` for active-low operation. The jumper bank's `Com` labels are separate from the motor contacts below.
+
+With the board oriented as pictured, the bottom screw terminals run from **channel 4 on the left to channel 1 on the right**. Each group reads `NO`, `COM`, `NC` from left to right.
+
+#### Identify the relay pairs
+
+Each two-wire DC motor needs two relays, one for each motor lead. **Both motor wires go to COM terminals on different relays.** Neither motor wire connects directly to the supply because each wire must switch between positive and negative to reverse the motor.
+
+The photo shows the terminal labels but does not establish which Uno pin drives each channel. With motor power disconnected, press Space in the serial terminal to stop automatic tracking. With all limits closed, hold `l`, `r`, `u` and `d` one at a time. Record the channel that clicks for each command. Only one relay should activate at a time during this test. Press Space to confirm all four release.
+
+#### Connect the motor leads and supply
+
+**Disconnect all power before changing wires.** The table shows one example in the same left-to-right order as the photo. If your channel numbers differ, follow the directions you recorded above. A and B simply name the two wires on each motor.
+
+| Relay | Command and Uno pin | NO (normally open) | COM (common) | NC (normally closed) |
+| --- | --- | --- | --- | --- |
+| 4 | Down `d` · D3 | Fused motor + | COM4 → vertical motor B | Motor supply − |
+| 3 | Up `u` · D2 | Fused motor + | COM3 → vertical motor A | Motor supply − |
+| 2 | Right `r` · D7 | Fused motor + | COM2 → horizontal motor B | Motor supply − |
+| 1 | Left `l` · D4 | Fused motor + | COM1 → horizontal motor A | Motor supply − |
+
+For two motors sharing one supply, distribute fused positive to all four NO terminals and negative to all four NC terminals. **Keep the four COM terminals separate.** Use the supply voltage specified for the motors. The 12 V coil marking alone does not establish the motor voltage.
+
+#### How direction changes
+
+With both relays off, each COM connects to NC. Both motor leads sit at supply negative, so there is no voltage across the motor. In the horizontal example, a left command energizes relay 1 and switches lead A to positive while B stays negative. A right command energizes relay 2 instead, making B positive and A negative. The vertical pair works the same way.
+
+For the first powered test, start away from the travel limits, confirm both axes show `manual/stopped`, then enable motor power and **tap** one direction at a time. If an axis moves backward, disconnect all power and swap only that motor's two COM leads. Keep the limit switch assignments unchanged. Verify each command moves toward its matching limit before resuming automatic tracking.
 
 ## Joystick pushbutton and LCD menu
 
@@ -69,7 +102,7 @@ Tap an arrow for a 100 ms pulse. During the first five seconds, the sketch waits
 
 ## Optional HC-05 Bluetooth control
 
-Use an HC-05 Bluetooth Classic serial (SPP) breakout configured for **9600 baud** in data mode. The Uno sketch uses the AVR core's `SoftwareSerial` library. USB controls still work with the module unplugged.
+Use an HC-05 Bluetooth Classic serial (SPP) breakout configured for **9600 baud** in data mode. The Sensor Shield V5.0 Bluetooth header shares the hardware serial port with USB. Disconnect the module for uploads and USB terminal control. Use one command source at a time.
 
 With power disconnected, wire the module as follows.
 
@@ -77,10 +110,10 @@ With power disconnected, wire the module as follows.
 | --- | --- |
 | VCC | 5V only for a breakout rated for 5 V input |
 | GND | GND |
-| TXD | D6 (software RX) |
-| RXD | D7 (software TX) through the divider below |
+| TXD | D0 (Uno RX) |
+| RXD | D1 (Uno TX) through the divider below |
 
-Connect D7 through a 1 kΩ resistor to RXD, then connect a 2 kΩ resistor from RXD to GND. This reduces the Uno's 5 V signal to about 3.3 V.
+Connect D1 through a 1 kΩ resistor to RXD, then connect a 2 kΩ resistor from RXD to GND. This reduces the Uno's 5 V signal to about 3.3 V.
 
 Pair the module with an Android phone or computer using the module's pairing PIN. Connect from a Bluetooth Classic serial terminal. Set up buttons to send single lowercase characters without line endings.
 
@@ -89,9 +122,9 @@ Pair the module with an Android phone or computer using the module's pairing PIN
 | `l`, `r`, `u`, `d` | Jog left, right, up or down |
 | `s` | Stop both axes and switch both to manual |
 | `h`, `v` | Resume automatic tracking for the selected axis |
-| `?` | Request one Bluetooth status report |
+| `?` | Request the next status report early |
 
-Both ports accept movement commands. USB streams reports continuously. Bluetooth sends the next requested snapshot only while both motors are idle, so a report can pause during motion. Wait for the report to finish before sending another command because software serial can miss input while transmitting.
+The shared serial port streams status about twice a second and accepts the same commands over USB or Bluetooth.
 
 For a first test with motor power disconnected, send `s`, then `?`. Check that both axes show `manual/stopped`. Test each jog button against the relay table. Disconnecting Bluetooth leaves the selected modes in effect. A repeated jog times out when commands stop arriving. Keep a physical motor power cutoff accessible.
 
