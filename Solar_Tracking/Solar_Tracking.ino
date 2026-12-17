@@ -2,9 +2,16 @@
 
 #include <Wire.h>
 #include <Servo.h>
+#include "ReadmeHelp.h"
+
+const char *helpByte = nullptr;
 
 Servo sensorHorizontal;
 Servo sensorVertical;
+bool servoJog = false;
+int sensorH = 90, sensorV = 90;
+unsigned long centeredAt = 0;
+constexpr unsigned long centerSettleMs = 1000;
 bool statusRequested = false;
 
 // Two SPDT relays per motor. Motor leads go to the two COM terminals.
@@ -24,6 +31,7 @@ bool starting = true;
 
 struct TerminalState {
   uint8_t escapeState;
+  uint8_t helpLength;
   unsigned long lastByte;
 };
 TerminalState terminalState = {};
@@ -122,8 +130,42 @@ void stopAxis(Axis &axis)
   axis.automatic = false;
 }
 
+void centerSensors()
+{
+  sensorH = sensorV = 90;
+  sensorHorizontal.write(sensorH);
+  sensorVertical.write(sensorV);
+  centeredAt = millis();
+}
+
+void selectJogTarget(bool servos)
+{
+  stopAxis(horizontal);
+  stopAxis(vertical);
+  servoJog = servos;
+  statusRequested = true;
+}
+
+void prepareTracking()
+{
+  servoJog = false;
+  if (sensorH != 90 || sensorV != 90) centerSensors();
+}
+
 void jogAxis(Axis &axis, Direction direction)
 {
+  if (servoJog) {
+    // One degree per terminal event, bounded by the calibration sketch.
+    int step = direction == Positive ? 1 : -1;
+    if (&axis == &horizontal) {
+      sensorH = constrain(sensorH + step, 0, 180);
+      sensorHorizontal.write(sensorH);
+    } else {
+      sensorV = constrain(sensorV + step, 90, 180);
+      sensorVertical.write(sensorV);
+    }
+    return;
+  }
   if (axis.automatic || (axis.running != Stopped && axis.running != direction)) {
     stopAxis(axis);
   }
@@ -170,6 +212,7 @@ void serviceButton()
   } else if (!cancelRelease) {
     if (now - pressedAt >= 1500) {
       page = Tracking;
+      prepareTracking();
       horizontal.automatic = vertical.automatic = true;
     } else {
       page = page == Paused ? Sensors : page == Sensors ? Limits : Paused;
@@ -187,7 +230,25 @@ void readTerminal(Stream &port, TerminalState &state)
   for (uint8_t count = 0; count < 8 && port.available(); ++count) {
     int key = port.read();
     lastByte = millis();
+    // Never time out a partially typed "help" into an h or l motion command.
+    if (state.helpLength == 1 && (key == '\r' || key == '\n')) {
+      key = 'x';
+    }
+    if (key == 'h' || key == 'H') {
+      state.helpLength = 1;
+      escapeState = 0;
+      continue;
+    }
+    if (state.helpLength && tolower(key) == "help"[state.helpLength]) {
+      if (++state.helpLength == 4) {
+        helpByte = readmeHelp;
+        state.helpLength = 0;
+      }
+      continue;
+    }
+    state.helpLength = 0;
     if (key == ' ' || key == 's') {
+      helpByte = nullptr;
       cancelRelease = true;
       page = Tracking;
       escapeState = 0;
@@ -217,8 +278,11 @@ void readTerminal(Stream &port, TerminalState &state)
         case 'r': jogAxis(horizontal, Negative); break;
         case 'u': jogAxis(vertical, Positive); break;
         case 'd': jogAxis(vertical, Negative); break;
-        case 'h': stopAxis(horizontal); horizontal.automatic = true; break;
-        case 'v': stopAxis(vertical); vertical.automatic = true; break;
+        case 'j': selectJogTarget(true); break;
+        case 'm': selectJogTarget(false); break;
+        case 'c': selectJogTarget(servoJog); centerSensors(); break;
+        case 'x': prepareTracking(); stopAxis(horizontal); horizontal.automatic = true; break;
+        case 'v': prepareTracking(); stopAxis(vertical); vertical.automatic = true; break;
       }
     }
   }
@@ -226,7 +290,8 @@ void readTerminal(Stream &port, TerminalState &state)
 
 void trackAxis(Axis &axis, int difference, int tolerance)
 {
-  if (axis.automatic && abs(difference) > tolerance) {
+  if (!servoJog && axis.automatic && millis() - centeredAt >= centerSettleMs &&
+      abs(difference) > tolerance) {
     bool positive = (difference > 0) != axis.reverseTracking;
     startPulse(axis, positive ? Positive : Negative);
   }
@@ -355,12 +420,11 @@ void setup()
   // The sensor rides on the panel. Keep its optical axis normal to the panel.
   sensorHorizontal.attach(5);
   sensorVertical.attach(6);
-  sensorHorizontal.write(90);
-  sensorVertical.write(90);
+  centerSensors();
   setupLcd();
   startupAt = millis();
   Serial.begin(9600);
-  Serial.println(F("Tap arrows to jog, hold to aim | Space: stop both | h/v: resume tracking"));
+  Serial.println(F("help: README | j: servos | m: DC | arrows: jog | c: center | Space: stop | x/v: track"));
 }
 
 void loop()
@@ -378,6 +442,11 @@ void loop()
   // Queue telemetry without waiting for the UART to finish transmitting.
   if (*reportByte && Serial.availableForWrite() > 0) {
     Serial.write(*reportByte++);
+  } else if (helpByte && Serial.availableForWrite() > 0) {
+    // Finish any pending report first. Keep servicing limits and stop commands.
+    uint8_t ch = pgm_read_byte(helpByte++);
+    if (ch) Serial.write(ch);
+    else helpByte = nullptr;
   }
   serviceLcd();
 
@@ -429,6 +498,9 @@ void loop()
                  canMove(horizontal, Negative) ? '-' : 'X',
                  canMove(vertical, Positive) ? '-' : 'X',
                  canMove(vertical, Negative) ? '-' : 'X');
+    } else if (servoJog) {
+      strcpy_P(lcdRows[0], PSTR("Servo jog  c=90 "));
+      snprintf_P(lcdRows[1], sizeof(lcdRows[1]), PSTR("H%3d V%3d   m=DC"), sensorH, sensorV);
     } else {
       snprintf_P(lcdRows[0], sizeof(lcdRows[0]), PSTR("Avg%4d Tol%3d  "),
                  average, tolerance);
@@ -439,12 +511,13 @@ void loop()
   }
 
   static unsigned long lastReport = 0;
-  if (!*reportByte && (statusRequested || now - lastReport >= 500)) {
+  if (!helpByte && !*reportByte && (statusRequested || now - lastReport >= 500)) {
     lastReport = now;
     snprintf_P(report, sizeof(report),
                PSTR("%lus %s | Light TL=%d TR=%d BL=%d BR=%d avg=%d dH=%d dV=%d tol=%d\r\n"
                     "  Horizontal %s/%s | D8 left=%s | D9 right=%s\r\n"
-                    "  Vertical   %s/%s | D11 up=%s | D10 down=%s\r\n\r\n\r\n"),
+                    "  Vertical   %s/%s | D11 up=%s | D10 down=%s\r\n"
+                    "  Jog=%s | Servo H=%d V=%d\r\n\r\n"),
                (now - startupAt) / 1000, page != Tracking ? "menu" : starting ? "startup" : "normal",
                lt, rt, ld, rd, average, left - right, top - bottom, tolerance,
                horizontal.automatic ? "auto" : "manual",
@@ -452,7 +525,8 @@ void loop()
                limitStatus(horizontal, Positive), limitStatus(horizontal, Negative),
                vertical.automatic ? "auto" : "manual",
                motionStatus(vertical, "up", "down"),
-               limitStatus(vertical, Positive), limitStatus(vertical, Negative));
+               limitStatus(vertical, Positive), limitStatus(vertical, Negative),
+               servoJog ? "servo" : "DC", sensorH, sensorV);
     reportByte = report;
     statusRequested = false;
   }

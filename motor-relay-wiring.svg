@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" role="img" aria-labelledby="title desc">
+<title id="title">DC motor wiring • Four-channel relay board</title>
+<desc id="desc">Example viewed as in the photo. Fused positive to every NO, negative to every NC. Vertical motor between COM4 and COM3, horizontal between COM2 and COM1.</desc>
+<style>text{font:20px Arial,sans-serif;fill:#142c41;text-anchor:middle}.bold{font-weight:bold}.wire{fill:none;stroke-width:6;stroke-linejoin:round;stroke-linecap:round}</style>
+<rect width="1200" height="800" fill="#f8fafc"/>
+<text x="45" y="51" style="font:bold 32px Arial;text-anchor:start">DC motor wiring</text>
+<text x="1155" y="49" style="text-anchor:end">Example • Left to right here = top to bottom in installed photo</text>
+<rect x="43" y="75" width="1114" height="88" rx="10" fill="#e3ebf2"/>
+<text x="65" y="110" class="bold"> </text>
+<text x="600" y="110" class="bold">RIGHT SIDE IN PHOTO    ·    12 V DC supply (+ / −)  →  board DC+ / DC−  →  relay coils</text>
+<text x="600" y="141">The board does not feed this power to the motor contacts.</text>
+<text x="600" y="198" class="bold">LEFT SIDE IN PHOTO    ·    Motor supply and switched contacts</text>
+<g transform="translate(0 130)">
+<text x="45" y="116" style="text-anchor:start;font-weight:bold">Motor supply +</text>
+<text x="45" y="165" style="text-anchor:start;font-weight:bold">Motor supply −</text>
+<path class="wire" stroke="#be263c" d="M216 109H251M337 109H1120V205H90"/>
+<rect x="251" y="91" width="86" height="36" rx="5" stroke="#be263c" stroke-width="3" fill="white"/>
+<text x="294" y="116" class="bold">Fuse</text>
+<path class="wire" stroke="#243449" d="M216 158H1090V256H250"/>
+<path class="wire" stroke="#f8fafc" style="stroke-width:15" d="M1090 192v26M370 243v26M650 243v26M930 243v26"/>
+<path class="wire" stroke="#243449" d="M1090 186v38"/>
+<rect x="43" y="312" width="1114" height="109" rx="14" fill="#15354c"/>
+<g transform="translate(170 0)">
+<path d="M-80 205V342" stroke="#be263c" class="wire"/>
+<circle cx="-80" cy="205" r="8" fill="#be263c"/>
+<path d="M80 256V342" stroke="#243449" class="wire"/>
+<circle cx="80" cy="256" r="8" fill="#243449"/>
+<text y="300" class="bold">K4 · Down · D3</text>
+<rect x="-120" y="325" width="240" height="82" rx="8" fill="#d5e9fa"/>
+<g transform="translate(-80 0)"><text y="357" class="bold">NO4</text><circle cy="384" r="12" fill="white" stroke="#46627b" stroke-width="3"/><path d="M-7 391l14 -14" stroke="#46627b" stroke-width="3"/></g>
+<g transform="translate(0 0)"><text y="357" class="bold">COM4</text><circle cy="384" r="12" fill="white" stroke="#46627b" stroke-width="3"/><path d="M-7 391l14 -14" stroke="#46627b" stroke-width="3"/></g>
+<g transform="translate(80 0)"><text y="357" class="bold">NC4</text><circle cy="384" r="12" fill="white" stroke="#46627b" stroke-width="3"/><path d="M-7 391l14 -14" stroke="#46627b" stroke-width="3"/></g>
+</g>
+<g transform="translate(450 0)">
+<path d="M-80 205V342" stroke="#be263c" class="wire"/>
+<circle cx="-80" cy="205" r="8" fill="#be263c"/>
+<path d="M80 256V342" stroke="#243449" class="wire"/>
+<circle cx="80" cy="256" r="8" fill="#243449"/>
+<text y="300" class="bold">K3 · Up · D2</text>
+<rect x="-120" y="325" width="240" height="82" rx="8" fill="#d5e9fa"/>
+<g transform="translate(-80 0)"><text y="357" class="bold">NO3</text><circle cy="384" r="12" fill="white" stroke="#46627b" stroke-width="3"/><path d="M-7 391l14 -14" stroke="#46627b" stroke-width="3"/></g>
+<g transform="translate(0 0)"><text y="357" class="bold">COM3</text><circle cy="384" r="12" fill="white" stroke="#46627b" stroke-width="3"/><path d="M-7 391l14 -14" stroke="#46627b" stroke-width="3"/></g>
+<g transform="translate(80 0)"><text y="357" class="bold">NC3</text><circle cy="384" r="12" fill="white" stroke="#46627b" stroke-width="3"/><path d="M-7 391l14 -14" stroke="#46627b" stroke-width="3"/></g>
+</g>
+<g transform="translate(730 0)">
+<path d="M-80 205V342" stroke="#be263c" class="wire"/>
+<circle cx="-80" cy="205" r="8" fill="#be263c"/>
+<path d="M80 256V342" stroke="#243449" class="wire"/>
+<circle cx="80" cy="256" r="8" fill="#243449"/>
+<text y="300" class="bold">K2 · Right · D7</text>
+<rect x="-120" y="325" width="240" height="82" rx="8" fill="#d5e9fa"/>
+<g transform="translate(-80 0)"><text y="357" class="bold">NO2</text><circle cy="384" r="12" fill="white" stroke="#46627b" stroke-width="3"/><path d="M-7 391l14 -14" stroke="#46627b" stroke-width="3"/></g>
+<g transform="translate(0 0)"><text y="357" class="bold">COM2</text><circle cy="384" r="12" fill="white" stroke="#46627b" stroke-width="3"/><path d="M-7 391l14 -14" stroke="#46627b" stroke-width="3"/></g>
+<g transform="translate(80 0)"><text y="357" class="bold">NC2</text><circle cy="384" r="12" fill="white" stroke="#46627b" stroke-width="3"/><path d="M-7 391l14 -14" stroke="#46627b" stroke-width="3"/></g>
+</g>
+<g transform="translate(1010 0)">
+<path d="M-80 205V342" stroke="#be263c" class="wire"/>
+<circle cx="-80" cy="205" r="8" fill="#be263c"/>
+<path d="M80 256V342" stroke="#243449" class="wire"/>
+<circle cx="80" cy="256" r="8" fill="#243449"/>
+<text y="300" class="bold">K1 · Left · D4</text>
+<rect x="-120" y="325" width="240" height="82" rx="8" fill="#d5e9fa"/>
+<g transform="translate(-80 0)"><text y="357" class="bold">NO1</text><circle cy="384" r="12" fill="white" stroke="#46627b" stroke-width="3"/><path d="M-7 391l14 -14" stroke="#46627b" stroke-width="3"/></g>
+<g transform="translate(0 0)"><text y="357" class="bold">COM1</text><circle cy="384" r="12" fill="white" stroke="#46627b" stroke-width="3"/><path d="M-7 391l14 -14" stroke="#46627b" stroke-width="3"/></g>
+<g transform="translate(80 0)"><text y="357" class="bold">NC1</text><circle cy="384" r="12" fill="white" stroke="#46627b" stroke-width="3"/><path d="M-7 391l14 -14" stroke="#46627b" stroke-width="3"/></g>
+</g>
+<g transform="translate(310 0)">
+<path class="wire" stroke="#007969" d="M-140 399V501H-45M140 399V501H45"/>
+<circle cy="501" r="45" stroke="#007969" stroke-width="5" fill="white"/>
+<text y="513" style="font:bold 34px Arial">M</text>
+<text x="-93" y="485" class="bold">B</text><text x="93" y="485" class="bold">A</text>
+<text y="582" style="font:bold 25px Arial">Vertical motor</text></g>
+<g transform="translate(870 0)">
+<path class="wire" stroke="#6242aa" d="M-140 399V501H-45M140 399V501H45"/>
+<circle cy="501" r="45" stroke="#6242aa" stroke-width="5" fill="white"/>
+<text y="513" style="font:bold 34px Arial">M</text>
+<text x="-93" y="485" class="bold">B</text><text x="93" y="485" class="bold">A</text>
+<text y="582" style="font:bold 25px Arial">Horizontal motor</text></g>
+<rect x="43" y="608" width="1114" height="46" rx="8" fill="#e3ebf2"/>
+<text x="600" y="638">Dots mark connections. Crossings without dots stay separate. Disconnect power before wiring.</text>
+</g>
+</svg>

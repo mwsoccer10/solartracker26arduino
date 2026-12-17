@@ -2,7 +2,17 @@
 
 An Arduino Uno compares four light sensors and drives two motors through relay pairs to aim a panel left, right, up or down. Each axis can track automatically or be controlled from a USB serial terminal.
 
+## Terminal help
+
+Type `help` in PuTTY or send `help` from a Bluetooth serial app at 9600 baud. Enter is optional. The tracker prints the README text from firmware, including the wiring tables. Open the repository for photos and diagrams. Allow about 16 seconds for the full text. Use terminal scrollback to review it.
+
+Status reports pause during help and resume afterward. Tracking continues in its current mode. Press Space or `s` to stop both DC axes and cancel the printout. To read with the motors stopped, press Space before typing `help`.
+
+**Horizontal tracking now uses `x` or `h` followed by Enter.** A lone `h` waits for more input so typing `help` cannot start a motor. For a Bluetooth button that sends a single character, use `x`.
+
 ## Upload and first power-up
+
+After editing this README, run `sh update-help.sh` in Git Bash from the repository root before compiling to refresh the embedded copy in `Solar_Tracking/ReadmeHelp.h`.
 
 1. Leave motor power disconnected while checking the wiring and relay directions. **Both axes start in automatic mode on every reset**, including after an upload.
 2. Open [Solar_Tracking.ino](Solar_Tracking/Solar_Tracking.ino) in the Arduino IDE. The separate servo calibration sketch is for centering hobby servos.
@@ -25,7 +35,7 @@ An Arduino Uno compares four light sensors and drives two motors through relay p
 | Up | D2 | D11 |
 | Down | D3 | D10 |
 
-D5 and D6 drive the horizontal and vertical sensor servos respectively. Both hold 90° from startup, including during manual control and menu pauses. The sensor rides on the moving panel and faces straight out at these angles. The DC motors steer the panel using the light differences.
+D5 and D6 drive the horizontal and vertical sensor servos respectively. Both start at 90° so the sensor faces straight out from the panel. Manual servo jogging changes this aim. Automatic tracking centers the sensor and uses the DC motors to steer the panel.
 
 Wire each limit switch between its input and GND using COM and NC. The input uses an internal pull-up. Press each switch and confirm that only its direction changes from `closed` to `open/blocked` in the serial report. A disconnected switch wire also blocks that direction.
 
@@ -39,15 +49,36 @@ The board carries four Songle `SRD-12VDC-SL-C` relays. The **12 V DC** marking d
 
 With the board oriented as pictured, the bottom screw terminals run from **channel 4 on the left to channel 1 on the right**. Each group reads `NO`, `COM`, `NC` from left to right.
 
+#### Where power enters
+
+In the [installed photo](relaywiring.jpg), the supply below the purple wire on the **right** powers the relay board and coils. The contacts on the **left** act as switches. They receive no motor power through the board. A relay can click while the motor receives no voltage.
+
+With all power off, remove any motor-wire links between NC and COM. Each motor needs just two leads, one to each COM of its pair. Before connecting supply wires, check that no motor lead remains on NO or NC and no bare strands protrude from the terminals.
+
+If both motors are rated for 12 V and the supply can handle their combined starting current plus the relay board, one supply can feed both circuits. Split the wiring at the source. Keep the board power connection and run a separate fused motor branch to the left contacts as shown below. Otherwise use a suitable motor supply.
+
 #### Identify the relay pairs
+
+In the [installed board photo](relaywiring.jpg), the motor terminals run down the **left edge**. Read each three-screw group from top to bottom as **NO, COM, NC**. The middle screw is always COM.
+
+| Position in installed photo | Channels, top to bottom | Motor | Uno commands |
+| --- | --- | --- | --- |
+| Top two relays | K4, K3 | Vertical | Up D2, down D3 |
+| Bottom two relays | K2, K1 | Horizontal | Right D7, left D4 |
+
+The pairs are confirmed. Verify the individual direction within each pair before using the example below. The installed photo shows the board orientation only. Some wire ends are hidden, so do not use the wire colors to identify supply polarity.
 
 Each two-wire DC motor needs two relays, one for each motor lead. **Both motor wires go to COM terminals on different relays.** Neither motor wire connects directly to the supply because each wire must switch between positive and negative to reverse the motor.
 
-The photo shows the terminal labels but does not establish which Uno pin drives each channel. With motor power disconnected, press Space in the serial terminal to stop automatic tracking. With all limits closed, hold `l`, `r`, `u` and `d` one at a time. Record the channel that clicks for each command. Only one relay should activate at a time during this test. Press Space to confirm all four release.
+The photo shows the terminal labels but does not establish which Uno pin drives each channel. With motor power disconnected, press Space and then `m` in the serial terminal to select DC control. With all limits closed, hold `l`, `r`, `u` and `d` one at a time. Record the channel that clicks for each command. Only one relay should activate at a time during this test. Press Space to confirm all four release.
 
 #### Connect the motor leads and supply
 
-**Disconnect all power before changing wires.** The table shows one example in the same left-to-right order as the photo. If your channel numbers differ, follow the directions you recorded above. A and B simply name the two wires on each motor.
+**Disconnect all power before changing wires.** Read the diagram left to right to match the installed photo from top to bottom. The example uses COM4 and COM3 for the vertical motor and COM2 and COM1 for the horizontal motor. If the individual directions differ, follow the commands you recorded above. A and B simply name the two wires on each motor.
+
+![Example motor wiring with vertical motor on COM4 and COM3, horizontal motor on COM2 and COM1, fused positive on all NO contacts and negative on all NC contacts](motor-relay-wiring.svg)
+
+[Open the full-size wiring diagram](motor-relay-wiring.svg). K4 through K1 are the relay channels. The D numbers identify the Uno control pins.
 
 | Relay | Command and Uno pin | NO (normally open) | COM (common) | NC (normally closed) |
 | --- | --- | --- | --- | --- |
@@ -88,17 +119,26 @@ Test with motor power disconnected. Check that the first click changes both axes
 
 ## Manual control
 
-Use a terminal that sends keystrokes immediately and supports ANSI arrow keys.
+Use PuTTY or a Bluetooth serial terminal at 9600 baud. Send lowercase keys immediately without Enter. If the joystick menu is open, press Space to exit first.
+
+**Select the mechanism before jogging.** Each selection stops both DC axes and cancels automatic tracking. The serial report shows `Jog=servo` or `Jog=DC` and the commanded servo angles. Reset restores DC selection and automatic tracking.
 
 | Key | Action |
 | --- | --- |
-| Left or right arrow | Switch horizontal tracking to manual and jog left or right |
-| Up or down arrow | Switch vertical tracking to manual and jog up or down |
-| Space | Stop both axes and leave both in manual mode |
-| `h` | Resume horizontal tracking |
-| `v` | Resume vertical tracking |
+| `j` | Select the sensor servos and show angles on the LCD |
+| `m` | Select the DC geared motors and hold the current servo angles |
+| Left / right arrows or `l` / `r` | Jog the selected mechanism horizontally |
+| Up / down arrows or `u` / `d` | Jog the selected mechanism vertically |
+| `c` | Stop DC motion and center both servos at 90° without changing the selection |
+| Space or `s` | Stop DC motion and hold the last commanded servo angles |
+| `x` / `v` | Select DC and resume horizontal / vertical tracking respectively |
+| `help` | Print the README over serial |
 
-Tap an arrow for a 100 ms pulse. During the first five seconds, the sketch waits 650 ms between pulses. After that, the pause drops to 150 ms and holding an arrow can sustain motion if the terminal repeats the key. Sustained motion ends 220 ms after the last repeat or when the corresponding limit opens.
+**Servo test:** With motor power disconnected and the linkage clear, press `j`, then `l` and `u`. Expect `Servo H=91 V=91`. Press `c` to center, then `m` for DC control. Each key event changes the requested angle by 1°. Holding a key repeats steps. Left and up increase the angles. Right and down decrease them. The calibration sketch allows 0–180° horizontally and 90–180° vertically, so down has no effect at startup. Verify physical clearance before using the full range. The four limit switches protect the DC axes only.
+
+Resuming tracking from the terminal or joystick recenters both servos. Automatic corrections wait one second after a centering command, including at startup.
+
+**DC jogging:** Tap an arrow for a 100 ms pulse. During the first five seconds, the sketch waits 650 ms between pulses. After that, the pause drops to 150 ms and holding an arrow can sustain motion if the terminal repeats the key. Sustained motion ends 220 ms after the last repeat or when the corresponding limit opens.
 
 ## Optional HC-05 Bluetooth control
 
@@ -119,14 +159,16 @@ Pair the module with an Android phone or computer using the module's pairing PIN
 
 | Send | Action |
 | --- | --- |
-| `l`, `r`, `u`, `d` | Jog left, right, up or down |
+| `j`, `m`, `c` | Select servos, select DC motors or center servos |
+| `l`, `r`, `u`, `d` | Jog the selected mechanism left, right, up or down |
 | `s` | Stop both axes and switch both to manual |
-| `h`, `v` | Resume automatic tracking for the selected axis |
+| `x`, `v` | Resume horizontal or vertical tracking |
+| `help` | Print the README over Bluetooth |
 | `?` | Request the next status report early |
 
 The shared serial port streams status about twice a second and accepts the same commands over USB or Bluetooth.
 
-For a first test with motor power disconnected, send `s`, then `?`. Check that both axes show `manual/stopped`. Test each jog button against the relay table. Disconnecting Bluetooth leaves the selected modes in effect. A repeated jog times out when commands stop arriving. Keep a physical motor power cutoff accessible.
+For a first test with motor power disconnected, send `s`, then `m`, then `?`. Check that both axes show `manual/stopped`. Test each jog button against the relay table. Disconnecting Bluetooth leaves the selected modes in effect. A repeated jog times out when commands stop arriving. Keep a physical motor power cutoff accessible.
 
 ## Reading the tracker
 
